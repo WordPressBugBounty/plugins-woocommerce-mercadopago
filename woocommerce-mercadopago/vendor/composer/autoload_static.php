@@ -162,6 +162,8 @@ class ComposerStaticInitc1de69b76030d115c5b8ac0d51904f46
         'MercadoPago\\Woocommerce\\Notification\\IpnNotification' => __DIR__ . '/../..' . '/src/Notification/IpnNotification.php',
         'MercadoPago\\Woocommerce\\Notification\\NotificationFactory' => __DIR__ . '/../..' . '/src/Notification/NotificationFactory.php',
         'MercadoPago\\Woocommerce\\Notification\\WebhookNotification' => __DIR__ . '/../..' . '/src/Notification/WebhookNotification.php',
+        'MercadoPago\\Woocommerce\\Order\\ApprovedPaymentEventMarker' => __DIR__ . '/../..' . '/src/Order/ApprovedPaymentEventMarker.php',
+        'MercadoPago\\Woocommerce\\Order\\ApprovedPaymentsTracker' => __DIR__ . '/../..' . '/src/Order/ApprovedPaymentsTracker.php',
         'MercadoPago\\Woocommerce\\Order\\FreshOrderReader' => __DIR__ . '/../..' . '/src/Order/FreshOrderReader.php',
         'MercadoPago\\Woocommerce\\Order\\OrderBilling' => __DIR__ . '/../..' . '/src/Order/OrderBilling.php',
         'MercadoPago\\Woocommerce\\Order\\OrderMetadata' => __DIR__ . '/../..' . '/src/Order/OrderMetadata.php',

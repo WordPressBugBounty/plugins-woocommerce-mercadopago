@@ -147,6 +147,8 @@ return array(
     'MercadoPago\\Woocommerce\\Notification\\IpnNotification' => $baseDir . '/src/Notification/IpnNotification.php',
     'MercadoPago\\Woocommerce\\Notification\\NotificationFactory' => $baseDir . '/src/Notification/NotificationFactory.php',
     'MercadoPago\\Woocommerce\\Notification\\WebhookNotification' => $baseDir . '/src/Notification/WebhookNotification.php',
+    'MercadoPago\\Woocommerce\\Order\\ApprovedPaymentEventMarker' => $baseDir . '/src/Order/ApprovedPaymentEventMarker.php',
+    'MercadoPago\\Woocommerce\\Order\\ApprovedPaymentsTracker' => $baseDir . '/src/Order/ApprovedPaymentsTracker.php',
     'MercadoPago\\Woocommerce\\Order\\FreshOrderReader' => $baseDir . '/src/Order/FreshOrderReader.php',
     'MercadoPago\\Woocommerce\\Order\\OrderBilling' => $baseDir . '/src/Order/OrderBilling.php',
     'MercadoPago\\Woocommerce\\Order\\OrderMetadata' => $baseDir . '/src/Order/OrderMetadata.php',
