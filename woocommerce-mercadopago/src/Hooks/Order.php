@@ -6,7 +6,6 @@ use MercadoPago\Woocommerce\Helpers\Arrays;
 use Exception;
 use MercadoPago\Woocommerce\Configs\Seller;
 use MercadoPago\Woocommerce\Exceptions\OrderStatusLockException;
-use MercadoPago\Woocommerce\Exceptions\TransactionLockBusyException;
 use MercadoPago\Woocommerce\Exceptions\PixCompletionException;
 use MercadoPago\Woocommerce\Gateways\BasicGateway;
 use MercadoPago\Woocommerce\Gateways\CreditsGateway;
@@ -25,7 +24,6 @@ use MercadoPago\Woocommerce\Order\OrderCancellationTelemetry;
 use MercadoPago\Woocommerce\Order\OrderStatus;
 use MercadoPago\Woocommerce\Order\PaymentReconciliation;
 use MercadoPago\Woocommerce\SmartPix\UseCases\SmartPixOrderSync;
-use MercadoPago\Woocommerce\SuperToken\OrdersPostPaymentProcessor;
 use MercadoPago\Woocommerce\Translations\AdminTranslations;
 use MercadoPago\Woocommerce\Translations\StoreTranslations;
 use MercadoPago\Woocommerce\Libraries\Logs\Logs;
@@ -71,13 +69,6 @@ class Order
     private Datadog $datadog;
 
     private ?SmartPixOrderSync $smartPixOrderSync = null;
-    private ?OrdersPostPaymentProcessor $fastPayments = null;
-
-    public function setFastPaymentsPostPayment(OrdersPostPaymentProcessor $processor): void
-    {
-        $this->fastPayments = $processor;
-        $this->paymentReconciliation->setFastPaymentsPostPayment($processor);
-    }
 
     /**
      * @const
@@ -166,7 +157,6 @@ class Order
         add_filter('woocommerce_gateway_title', [$this, 'adminPaymentMethodTitle'], 20, 2);
         add_action('woocommerce_before_order_object_save', [$this->orderMetadata, 'prepareSmartPixOrderIdCustomField']);
         add_action('woocommerce_order_status_changed', [$this->orderStatus, 'clearPixMediationMarker'], 10, 4);
-        add_action('woocommerce_order_status_changed', [$this->orderStatus, 'clearFastPaymentsMediationMarker'], 10, 4);
         add_action('woocommerce_refund_created', [$this, 'addConfirmedCardRefundNote'], 10, 2);
         if ($cancellationTelemetry !== null) {
             add_action('woocommerce_before_order_object_save', [$cancellationTelemetry, 'beforeOrderSave'], PHP_INT_MAX, 1);
@@ -508,9 +498,6 @@ class Order
 
     private function paymentsForDisplay(WC_Order $order): array
     {
-        if ($this->fastPayments !== null && $this->fastPayments->handles($order)) {
-            return $this->fastPayments->paymentData($order);
-        }
         return $this->usesSmartPixSync($order)
             ? $this->smartPixOrderSync->paymentData($order)
             : $this->orderStatus->getAllPaymentsData($order);
@@ -563,14 +550,7 @@ class Order
             if (!$order instanceof WC_Order) {
                 throw new \InvalidArgumentException('Invalid order for payment synchronization.');
             }
-            $status = $this->syncOrderStatus($order);
-            if ($status !== OrdersPostPaymentProcessor::SYNC_COMPLETED) {
-                $pending = $status === OrdersPostPaymentProcessor::SYNC_PENDING;
-                $messages = $this->adminTranslations->statusSync;
-                $message = $pending ? $messages['response_pending'] : $messages['response_error'] . ' ' . $messages['response_retry'];
-                wp_send_json_error($message, $pending ? 503 : 500);
-                return;
-            }
+            $this->syncOrderStatus($order);
 
             wp_send_json_success(
                 $this->adminTranslations->statusSync['response_success']
@@ -603,50 +583,33 @@ class Order
      *
      * @param WC_Order $order
      *
-     * @return string Orders synchronization status for the admin response
+     * @return void
      */
-    public function syncOrderStatus(WC_Order $order): string
+    public function syncOrderStatus(WC_Order $order): void
     {
         if ($this->usesSmartPixSync($order)) {
             $this->smartPixOrderSync->synchronize($order);
-            return OrdersPostPaymentProcessor::SYNC_COMPLETED;
+            return;
         }
-        $status = OrdersPostPaymentProcessor::SYNC_COMPLETED;
-        $hasOrders = false;
         try {
-            $hasOrders = $this->fastPayments !== null && $this->fastPayments->handles($order);
-            if ($hasOrders) {
-                $status = $this->fastPayments->synchronizeWithStatus($order);
-                $fresh = wc_get_order($order->get_id());
-                if (!$fresh instanceof WC_Order) {
-                    return OrdersPostPaymentProcessor::SYNC_FAILED;
-                }
-                $order = $fresh;
-                if (!$this->orderMetadata->getPaymentIds($order) && !$this->orderMetadata->getPreferenceIds($order)) {
-                    return $status;
-                }
-            }
-
             $sync = $this->orderStatus->forOrderSync();
-            $verified = false;
-            foreach ($sync->getLastNotification($order) as $entry) {
-                $notification = Arrays::fromJsonObject((array) $entry);
-                if (!$notification) {
-                    continue;
-                }
+            $notification = $sync->getLastNotification($order);
+            $notification = Arrays::fromJsonObject((array) ($notification[0] ?? []));
+
+            if (!empty($notification)) {
                 try {
-                    if ($sync->verifyNotification($order, $notification)) {
+                    if ($sync->verifyNotification($order, (array) $notification)) {
                         $notification['status'] = 'refunded';
                     }
                 } catch (\DomainException $mismatch) {
-                    // Independent provider reads can certify another attempt for this order.
-                    continue;
+                    // KVS may refer to a superseded or unrelated attempt. An independent
+                    // provider read can still certify another charge for the same order.
+                    $notification = [];
                 }
-                $this->processSyncData($order, $notification, $sync);
-                $verified = true;
-            }
-            if ($verified) {
-                return $status;
+                if ($notification) {
+                    $this->processSyncData($order, (array) $notification, $sync);
+                    return;
+                }
             }
 
             $this->logs->file->info(
@@ -655,18 +618,12 @@ class Order
             );
 
             $payments = $sync->getAllPaymentsData($order, true);
-            if ($hasOrders) {
-                foreach ($payments as $payment) {
-                    if (($payment['status'] ?? null) !== 'refunded') {
-                        $this->processSyncData($order, $payment, $sync, $payments);
-                    }
-                }
-                return $status;
-            }
             $lastPaymentInfo = $this->getLastPaymentInfo($order, $payments);
+
             if (empty($lastPaymentInfo)) {
                 throw new \DomainException('No verified payment for synchronization');
             }
+
             if ($lastPaymentInfo['status'] === 'refunded') {
                 throw new \DomainException('Refund synchronization requires a verified notification');
             }
@@ -675,18 +632,10 @@ class Order
         } catch (OrderStatusLockException | PixCompletionException $e) {
             // Pix orders: let the caller see the contention instead of swallowing it.
             throw $e;
-        } catch (TransactionLockBusyException $e) {
-            // Another worker owns the order: nothing was applied, so the sync must not report success.
-            $this->logs->file->warning("Order {$order->get_id()} busy during status sync", __CLASS__);
-            return $status === OrdersPostPaymentProcessor::SYNC_COMPLETED ? OrdersPostPaymentProcessor::SYNC_FAILED : $status;
         } catch (Exception $e) {
             $this->logs->file->error('Mercado Pago: Error in sync order status: ' . $e->getMessage(), __CLASS__);
-            if ($hasOrders) {
-                return $status === OrdersPostPaymentProcessor::SYNC_COMPLETED ? OrdersPostPaymentProcessor::SYNC_FAILED : $status;
-            }
             throw $e;
         }
-        return $status;
     }
 
     /**
@@ -699,11 +648,6 @@ class Order
      */
     private function processSyncData(WC_Order $order, array $notification, OrderStatus $sync, ?array $payments = null): void
     {
-        if (\MercadoPago\Woocommerce\Order\TransactionResolver::hasOrdersContext($order)
-            && $order->get_meta(\MercadoPago\Woocommerce\SuperToken\TransactionStateApplicator::PAID_REFERENCE) !== '') {
-            $this->orderStatus->recordPaymentsApprovals($order, $notification);
-            return;
-        }
         $this->updateMetadataIfStatusChanged($order, $notification['status'], $sync, $payments);
 
         $applied = $this->orderStatus->processStatus(
@@ -903,8 +847,8 @@ class Order
                         continue;
                     }
 
-                    $status = $this->syncOrderStatus($order);
-                    if ($status === OrdersPostPaymentProcessor::SYNC_COMPLETED && $failures > 0) {
+                    $this->syncOrderStatus($order);
+                    if ($failures > 0) {
                         $this->orderMetadata->clearSyncCronErrors($order);
                     }
                 } catch (OrderStatusLockException $ex) {

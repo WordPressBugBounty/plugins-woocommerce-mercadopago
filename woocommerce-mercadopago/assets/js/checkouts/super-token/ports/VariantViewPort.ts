@@ -10,7 +10,6 @@ import type {
   RawSdkCreditsContractController,
 } from '@super-token/types/external-globals';
 import type { InstallmentOption } from '@super-token/core/paymentMethods/BasePaymentMethodWithInstallments';
-import type { ConsumerCreditsHint } from '@super-token/core/paymentMethods/ConsumerCreditsMethod';
 
 /** Parameters for the SDK `renderCreditsContract` call (payment-methods.js:2097-2106). */
 export interface CreditsContractParameters {
@@ -83,7 +82,7 @@ export interface SavedMethodsRenderContext {
    * The consumer-credits legal hint for a selected installment, composed from the domain core
    * (ConsumerCreditsMethod). Absent when the tree is not driving consumer credits.
    */
-  consumerCreditsHint?(installment: Installment): ConsumerCreditsHint;
+  consumerCreditsHint?(installment: Installment): string;
 }
 
 export interface VariantViewPort {

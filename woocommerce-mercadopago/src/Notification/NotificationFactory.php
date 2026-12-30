@@ -4,7 +4,6 @@ namespace MercadoPago\Woocommerce\Notification;
 
 use MercadoPago\Woocommerce\Interfaces\MercadoPagoGatewayInterface;
 use MercadoPago\Woocommerce\Interfaces\NotificationInterface;
-use MercadoPago\Woocommerce\Order\TransactionReferences;
 
 if (!defined('ABSPATH')) {
     exit;
@@ -26,9 +25,8 @@ class NotificationFactory
         $topic  = $data['topic'] ?? '';
         $type   = $data['type'] ?? '';
         $source = $data['source_news'] ?? '';
-        $orders = TransactionReferences::isOrderId($data['pporder_id'] ?? $data['pporder.id'] ?? null);
 
-        if (!$orders && $type === 'payment' && $source === 'webhooks') {
+        if ($type === 'payment' && $source === 'webhooks') {
             return new WebhookNotification(
                 $gateway,
                 $mercadopago->logs,
@@ -39,7 +37,7 @@ class NotificationFactory
             );
         }
 
-        if (!$orders && $topic === 'merchant_order' && $source === 'ipn') {
+        if ($topic === 'merchant_order' && $source === 'ipn') {
             return new IpnNotification(
                 $gateway,
                 $mercadopago->logs,

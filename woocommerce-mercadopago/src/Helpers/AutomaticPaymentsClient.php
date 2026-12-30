@@ -160,7 +160,6 @@ class AutomaticPaymentsClient
                 'payment_id'  => $data['payment']['id'] ?? null,
             ]);
             throw new \RuntimeException(
-                // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- The subscription helper maps this orphan payment to the checkout translation.
                 $this->subscriptionsHelper->mapApiErrorToUserMessage($httpStatus, 'OrphanPayment')
             );
         }

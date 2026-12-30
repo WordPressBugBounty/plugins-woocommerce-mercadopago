@@ -123,7 +123,6 @@ final class SmartPixRefundReconciler
             $this->operations->finish($order, $reservation, 'succeeded');
             $reservation = null;
             $order->add_order_note(sprintf(
-                /* translators: %s: Refund amount with currency. */
                 __('Mercado Pago: partial refund of %s.', 'woocommerce-mercadopago'),
                 $remaining . ' BRL'
             ));

@@ -12,15 +12,15 @@ if (!defined('WP_UNINSTALL_PLUGIN')) {
 }
 
 try {
-    $mercadopago_autoload = __DIR__ . '/vendor/autoload.php';
-    if (is_file($mercadopago_autoload) && is_readable($mercadopago_autoload)) {
-        require_once $mercadopago_autoload;
+    $autoload = __DIR__ . '/vendor/autoload.php';
+    if (is_file($autoload) && is_readable($autoload)) {
+        require_once $autoload;
 
-        $mercadopago_uninstall = new Uninstall(
+        $uninstall = new Uninstall(
             new Store(new Options()),
             new FunnelClient(new CoreApiClient(new WordPressHttpClient('https://api.mercadopago.com')))
         );
-        $mercadopago_uninstall->send();
+        $uninstall->send();
     }
 } catch (\Throwable $error) {
     try {

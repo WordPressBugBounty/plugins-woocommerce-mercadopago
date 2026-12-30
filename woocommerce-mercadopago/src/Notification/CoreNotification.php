@@ -10,8 +10,6 @@ use MercadoPago\Woocommerce\Configs\Store;
 use MercadoPago\Woocommerce\Helpers\Device;
 use MercadoPago\Woocommerce\Helpers\PaymentMetadata;
 use MercadoPago\Woocommerce\Helpers\Strings;
-use MercadoPago\Woocommerce\Gateways\CustomGateway;
-use MercadoPago\Woocommerce\SuperToken\OrdersPostPaymentProcessor;
 use MercadoPago\Woocommerce\Libraries\Metrics\Datadog;
 use MercadoPago\Woocommerce\Interfaces\MercadoPagoGatewayInterface;
 use MercadoPago\Woocommerce\Libraries\Logs\Logs;
@@ -55,7 +53,6 @@ class CoreNotification extends AbstractNotification
     private NotificationsClient $notificationsClient;
 
     private ?SmartPixCoreNotificationHandler $smartPixHandler;
-    private ?OrdersPostPaymentProcessor $fastPayments;
 
     private const REFUND_ORIGIN_PANEL = 'painel_woocommerce';
     private const REFUND_METRIC_SUCCESS_MP = 'mp_refund_success';
@@ -70,14 +67,12 @@ class CoreNotification extends AbstractNotification
         Seller $seller,
         Store $store,
         NotificationsClient $notificationsClient,
-        ?SmartPixCoreNotificationHandler $smartPixHandler = null,
-        ?OrdersPostPaymentProcessor $fastPayments = null
+        ?SmartPixCoreNotificationHandler $smartPixHandler = null
     ) {
         parent::__construct($gateway, $logs, $orderStatus, $seller, $store);
 
         $this->notificationsClient = $notificationsClient;
         $this->smartPixHandler     = $smartPixHandler;
-        $this->fastPayments = $fastPayments;
     }
 
     /**
@@ -125,7 +120,6 @@ class CoreNotification extends AbstractNotification
         try {
             $raw = stream_get_contents($stream, $maxBytes);
         } finally {
-            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Release the request body stream opened by this handler, including after a failed read.
             fclose($stream);
         }
 
@@ -167,6 +161,8 @@ class CoreNotification extends AbstractNotification
      */
     public function handleReceivedNotification($data)
     {
+        parent::handleReceivedNotification($data);
+
         $raw = $this->getInput(self::MAX_NOTIFICATION_BODY_BYTES + 1);
         if (strlen($raw) > self::MAX_NOTIFICATION_BODY_BYTES) {
             $this->rejectOversizedNotification();
@@ -174,14 +170,6 @@ class CoreNotification extends AbstractNotification
         }
 
         $notification_id = $this->notificationIdFrom($raw);
-
-        if ($this->gateway instanceof CustomGateway && SmartPixCoreNotificationIdentifiers::isNotificationId($notification_id)) {
-            $this->logs->file->info('Received Orders notification.', __CLASS__);
-            $this->handleFastPaymentsNotification($notification_id);
-            return;
-        }
-
-        parent::handleReceivedNotification($data);
 
         if (SmartPixCoreNotificationIdentifiers::isNotificationId($notification_id)) {
             $this->handleSmartPixNotification($notification_id);
@@ -204,21 +192,6 @@ class CoreNotification extends AbstractNotification
             $this->logs->file->error($e->getMessage(), __CLASS__, $data);
             $this->setResponse(500, $e->getMessage());
         }
-    }
-
-    private function handleFastPaymentsNotification(string $reference): void
-    {
-        try {
-            global $mercadopago;
-            $processor = $this->fastPayments ?? ($mercadopago->fastPaymentsPostPayment ?? null);
-            $result = $processor instanceof OrdersPostPaymentProcessor
-                ? $processor->notification($reference, $this->getRequestContext())
-                : ['status' => 500, 'message' => 'Notification processing failed.'];
-        } catch (Throwable $failure) {
-            $this->logs->file->error('Orders notification could not be handled.', __CLASS__, ['failure_type' => get_class($failure)]);
-            $result = ['status' => 500, 'message' => 'Notification processing failed.'];
-        }
-        $this->setResponse($result['status'], $result['message']);
     }
 
     /**
@@ -494,10 +467,7 @@ class CoreNotification extends AbstractNotification
         }
 
         if (empty($data['refunds_notifying'])) {
-            $order->update_meta_data(PaymentMetadata::PAYMENT_IDS_META_KEY, PaymentMetadata::preserveOrderPaymentIds(
-                $order->get_meta(PaymentMetadata::PAYMENT_IDS_META_KEY, false),
-                PaymentMetadata::joinPaymentIds($payment_ids)
-            ));
+            $order->update_meta_data(PaymentMetadata::PAYMENT_IDS_META_KEY, PaymentMetadata::joinPaymentIds($payment_ids));
         }
     }
 
@@ -595,7 +565,6 @@ class CoreNotification extends AbstractNotification
         $fresh = $orderId > 0 ? $this->loadFreshOrder($orderId) : $order;
         if ($fresh === null) {
             $this->logs->file->error('refund_accumulation_order_unreadable', __CLASS__, ['order_id' => $orderId]);
-            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- The fixed lock reason allows retry when the order cannot be reloaded.
             throw new OrderStatusLockException(OrderStatusLockException::REASON_UNAVAILABLE);
         }
 
@@ -729,7 +698,6 @@ class CoreNotification extends AbstractNotification
         $check = $this->loadFreshOrder($orderId);
         if ($check === null || (string) $check->get_meta($markerKey) !== $expected) {
             $this->logs->file->error('refund_accumulation_marker_not_persisted', __CLASS__, ['order_id' => $orderId]);
-            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- The fixed lock reason requests retry when the refund marker is missing.
             throw new OrderStatusLockException(OrderStatusLockException::REASON_UNAVAILABLE);
         }
     }
@@ -747,7 +715,6 @@ class CoreNotification extends AbstractNotification
         $check = $this->loadFreshOrder($orderId);
         if ($check === null || (string) $check->get_meta($metaKey) !== $expected) {
             $this->logs->file->error('refund_accumulation_total_not_persisted', __CLASS__, ['order_id' => $orderId]);
-            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- The fixed lock reason requests retry when the persisted payment total differs.
             throw new OrderStatusLockException(OrderStatusLockException::REASON_UNAVAILABLE);
         }
     }

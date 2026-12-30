@@ -89,7 +89,6 @@ class SmartPixAttemptRepository
         $idempotencyKey  = $this->orderMetadata->getIdempotencyKey($order);
 
         if (!is_string($paymentContract) || !is_string($idempotencyKey)) {
-            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Callers supply fixed diagnostics for malformed payment contract or idempotency metadata.
             throw new RuntimeException($typeErrorMessage);
         }
 

@@ -10,4 +10,4 @@
  * @package MercadoPago
  */
 
-// Silence is golden.
+exit;

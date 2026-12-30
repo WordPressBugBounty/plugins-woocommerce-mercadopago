@@ -47,8 +47,7 @@ final class SmartPixTerminalObservation
         $sources = ['sync_response' => 'checkout', 'pending_query' => 'poll', 'internal' => 'server'];
         $source = $sources[$source] ?? $source;
         $events = SmartPixEventMetrics::fromPlugin($mercadopago, $datadog);
-        return new self(
-            $mercadopago->orderMetadata,
+        return new self($mercadopago->orderMetadata,
             new SmartPixStatusLock(null, SmartPixStatusLock::TERMINAL_OBSERVATION_NAME_PREFIX),
             static function (string $state, string $duration, WC_Order $order) use ($mercadopago, $events, $source, $context): void {
                 try {
@@ -64,8 +63,7 @@ final class SmartPixTerminalObservation
                     }
                 }
                 $events->send(SmartPixMetricPayload::STATUS_OBSERVED, $state, $duration, $details);
-            }
-        );
+            });
     }
 
     public function record(WC_Order $order): void

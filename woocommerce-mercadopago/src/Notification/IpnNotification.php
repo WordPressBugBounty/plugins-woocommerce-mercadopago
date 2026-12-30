@@ -247,10 +247,8 @@ class IpnNotification extends AbstractNotification
         $response = $this->requestPaymentInfo($id);
         $paymentInfo = $response->getData();
 
-        if (
-            $response->getStatus() === 200 && is_array($paymentInfo)
-            && ($paymentInfo['status'] ?? null) === 'approved' && (string) ($paymentInfo['id'] ?? '') === $id
-        ) {
+        if ($response->getStatus() === 200 && is_array($paymentInfo)
+            && ($paymentInfo['status'] ?? null) === 'approved' && (string) ($paymentInfo['id'] ?? '') === $id) {
             $this->orderStatus->observeCancellationPayment($order, $paymentInfo);
         }
 

@@ -147,25 +147,7 @@ export function composeRuntime(
 
   const compose = (): void => {
     const domainConfig = createDomainConfig(localizedParams);
-    // One event per distinct reason set per page: re-renders repeat the same SDK offer.
-    const reportedCreditsDiscards = new Set<string>();
-    const reportConsumerCreditsDiscard = (issues: string[]): void => {
-      const reasons = issues.join('/');
-      if (reportedCreditsDiscards.has(reasons)) {
-        return;
-      }
-      reportedCreditsDiscards.add(reasons);
-      try {
-        metrics.consumerCreditsDiscarded(reasons, domainConfig.siteId);
-      } catch {
-        // Telemetry must never prevent rendering the remaining payment methods.
-      }
-    };
-    const catalog = new PaymentMethodCatalog(
-      domainConfig.paymentMethodsOrder,
-      domainConfig.siteId,
-      reportConsumerCreditsDiscard,
-    );
+    const catalog = new PaymentMethodCatalog(domainConfig.paymentMethodsOrder, domainConfig.siteId);
     const registry = new PaymentMethodRegistry(domainConfig);
 
     const orderAndDecorate = (paymentMethods: PaymentMethod[]): PaymentMethod[] =>
@@ -181,7 +163,7 @@ export function composeRuntime(
       'installments' in paymentMethod && paymentMethod.installments
         ? creditCardMethod.normalizedInstallments(paymentMethod.installments)
         : [];
-    const consumerCreditsHint = (installment: Installment) =>
+    const consumerCreditsHint = (installment: Installment): string =>
       consumerCreditsMethod.buildConsumerCreditsHint(installment);
 
     // Build + publish the canonical runtime once the SDK exists. In the hybrid the legacy bundle

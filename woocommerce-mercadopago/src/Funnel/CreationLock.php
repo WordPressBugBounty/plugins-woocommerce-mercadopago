@@ -81,13 +81,11 @@ class CreationLock
     public function release(string $owner): void
     {
         $database = $this->database();
-        if (
-            $database->delete(
-                $database->options,
-                ['option_name' => self::OPTION_NAME, 'option_value' => $owner],
-                ['%s', '%s']
-            ) === false
-        ) {
+        if ($database->delete(
+            $database->options,
+            ['option_name' => self::OPTION_NAME, 'option_value' => $owner],
+            ['%s', '%s']
+        ) === false) {
             throw new \RuntimeException('Unable to release onboarding creation lease.');
         }
     }

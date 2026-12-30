@@ -12,7 +12,6 @@ use MercadoPago\Woocommerce\Exceptions\RefundException;
 use MercadoPago\Woocommerce\Api\Http\HttpResponse;
 use MercadoPago\Woocommerce\WoocommerceMercadoPago;
 use MercadoPago\Woocommerce\Libraries\Metrics\Datadog;
-use MercadoPago\Woocommerce\Order\TransactionResolver;
 
 if (!defined('ABSPATH')) {
     exit;
@@ -37,7 +36,6 @@ class RefundHandler
     private WoocommerceMercadoPago $mercadopago;
     private Datadog $datadog;
     private RefundStatusCodes $refundStatusCodes;
-    private ?string $checkoutTypeOverride = null;
 
     public function __construct(Requester $requester, $order, WoocommerceMercadoPago $mercadopago)
     {
@@ -74,32 +72,7 @@ class RefundHandler
                 return $this->mercadopago->smartPixOperations->refund($this->order, $amount);
             }
 
-            $payments = null;
-            if (TransactionResolver::hasOrdersContext($this->order)) {
-                $processor = $this->mercadopago->fastPaymentsPostPayment ?? null;
-                if ($processor === null) {
-                    throw $this->refundStatusCodes->createException(RefundStatusCodes::BAD_REQUEST, [], null,
-                        $this->order->get_id(), ['reason' => 'orders_context']);
-                }
-                try {
-                    $target = $processor->refundTarget($this->order);
-                } catch (\MercadoPago\Woocommerce\SuperToken\TransactionException $failure) {
-                    $code = $failure->category() === 'payment_evidence_unavailable'
-                        ? RefundStatusCodes::SERVICE_UNAVAILABLE : RefundStatusCodes::BAD_REQUEST;
-                    throw $this->refundStatusCodes->createException($code, [], null,
-                        $this->order->get_id(), ['reason' => $failure->category()]);
-                }
-                if ($target['origin'] === 'orders') {
-                    $this->checkoutTypeOverride = 'super_token';
-                    $result = $processor->refund($this->order, $amount, $target);
-                    $this->sendRefundSuccessMetric();
-                    $this->sendRefundLatencyMetric($start);
-                    return $result;
-                }
-                $payments = $target['payments'];
-            }
-
-            $payments = $payments ?? $this->verifiedRefundPayments();
+            $payments = $this->verifiedRefundPayments();
             if (!$payments) {
                 throw $this->refundStatusCodes->createException(
                     RefundStatusCodes::NOT_FOUND,
@@ -203,20 +176,16 @@ class RefundHandler
             return $this->mercadopago->orderStatus->verifiedPayments($this->order, false, [], true, true);
         } catch (\DomainException $mismatch) {
             throw $this->refundStatusCodes->createException(
-                // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- The exception factory uses the HTTP status to choose the refund validation error.
                 RefundStatusCodes::BAD_REQUEST,
                 ['message' => 'The payment could not be matched to this order'],
                 null,
-                // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- The exception factory records the order ID for refund diagnostics.
                 $this->order->get_id()
             );
         } catch (PaymentEvidenceUnavailableException $unavailable) {
             throw $this->refundStatusCodes->createException(
-                // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- The exception factory uses the HTTP status to identify a temporary verification failure.
                 RefundStatusCodes::SERVICE_UNAVAILABLE,
                 ['message' => 'Payment verification is temporarily unavailable'],
                 null,
-                // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- The exception factory records the order ID for the failed evidence lookup.
                 $this->order->get_id()
             );
         }
@@ -403,7 +372,6 @@ class RefundHandler
             return ['status' => 'approved', 'data' => $data];
         }
 
-        // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- The refund factory needs the typed status, provider data and IDs to select the WooCommerce error.
         throw $this->refundStatusCodes->createException($statusCode, $data, $paymentId, $this->order->get_id());
     }
 
@@ -430,9 +398,6 @@ class RefundHandler
      */
     private function getCheckoutType(): ?string
     {
-        if ($this->checkoutTypeOverride !== null) {
-            return $this->checkoutTypeOverride;
-        }
         if (!$this->order) {
             return null;
         }

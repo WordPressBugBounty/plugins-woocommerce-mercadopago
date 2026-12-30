@@ -22,7 +22,6 @@ export interface LegacyResetController {
   hideAllPaymentMethodDetails(): void;
   unmountActiveSecurityCodeInstance(): void;
   clearActivePaymentMethod(): void;
-  observeCvvRecovery(method: PaymentMethod | null): void;
   storeSelectedPreloadedPaymentMethod(paymentMethod: PaymentMethod | null): void;
 }
 
@@ -82,10 +81,6 @@ export class LegacyResetSession implements ResetSession {
 
   clearActivePaymentMethod(): void {
     this.controller.clearActivePaymentMethod();
-  }
-
-  observeCvvRecovery(method: PaymentMethod | null): void {
-    this.controller.observeCvvRecovery(method);
   }
 
   resetCustomCheckout(shouldClearCache: boolean): void {

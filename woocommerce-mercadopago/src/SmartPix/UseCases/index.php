@@ -10,4 +10,6 @@
  * @package MercadoPago
  */
 
-// Silence is golden.
+// @codeCoverageIgnoreStart
+exit;
+// @codeCoverageIgnoreEnd

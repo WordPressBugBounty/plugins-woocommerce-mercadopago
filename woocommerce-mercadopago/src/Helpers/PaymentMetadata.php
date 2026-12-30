@@ -3,7 +3,6 @@
 namespace MercadoPago\Woocommerce\Helpers;
 
 use MercadoPago\Woocommerce\Helpers\Date;
-use MercadoPago\Woocommerce\Order\TransactionReferences;
 
 if (!defined('ABSPATH')) {
     exit;
@@ -149,19 +148,6 @@ class PaymentMetadata
     public static function joinPaymentIds(array $paymentIds): string
     {
         return implode(self::PAYMENT_ID_SEPARATOR, $paymentIds);
-    }
-
-    /** Preserve Orders references when a legacy writer replaces its Payments snapshot. */
-    public static function preserveOrderPaymentIds($stored, $replacement)
-    {
-        $orderPaymentIds = TransactionReferences::orderPaymentIds($stored);
-        if ($orderPaymentIds === []) {
-            return $replacement;
-        }
-        return self::joinPaymentIds(array_values(array_unique(array_merge(
-            TransactionReferences::paymentIds($replacement),
-            $orderPaymentIds
-        ))));
     }
 
     /**
